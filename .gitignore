@@ -12,6 +12,7 @@ __pycache__/
 *.sqlite
 *.db-shm
 *.db-wal
+!modalbench_viz/db/modalbench.db
 
 # Streamlit local secrets
 .streamlit/secrets.toml
