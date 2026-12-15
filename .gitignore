@@ -1,0 +1,23 @@
+# Python virtual environment (machine-specific, never upload)
+.venv/
+venv/
+env/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Local database (rebuilt automatically from Syed_Data on first run)
+*.db
+*.sqlite
+*.db-shm
+*.db-wal
+
+# Streamlit local secrets
+.streamlit/secrets.toml
+
+# Editor / OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

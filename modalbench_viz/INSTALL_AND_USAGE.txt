@@ -1,0 +1,48 @@
+ModalBench Viz - Installation and Usage
+=======================================
+
+REQUIREMENTS
+Python 3.10 or later (3.11 recommended), on Windows, macOS or Linux.
+No separate database server is needed; SQLite is used through SQLAlchemy.
+
+INSTALLATION
+Open a terminal in the modalbench_viz folder and run:
+
+    python -m venv .venv
+
+    # Windows:
+    .venv\Scripts\activate
+
+    # macOS / Linux:
+    source .venv/bin/activate
+
+    pip install -r requirements.txt
+
+LOADING DATA AND LAUNCHING
+Place the Syed_Data folder next to modalbench_viz, then run:
+
+    python load_data.py
+    streamlit run app.py
+
+The browser opens at http://localhost:8501
+Expected totals after a full import: 240 source files, 24,000 measurements.
+
+USING THE DASHBOARD
+Sidebar filters select logic, prover/configuration, benchmark family and
+satisfiability status. Summary figures and charts update together.
+Charts: median-time bars, timeout bars, runtime heatmaps, box plots,
+cactus plots, median time by logic.
+The subset panel runs random, stratified, statistical or diversity
+selection toward a chosen target size and exports keys with
+preservation scores.
+Filtered measurements can be downloaded as CSV.
+
+FOLDER CONTENTS
+    app.py                  Streamlit dashboard entry point
+    load_data.py            command-line bulk import
+    requirements.txt        pinned dependencies
+    INSTALL_AND_USAGE.txt   this file
+    exports/                subset keys and scores used in Chapter 4
+    db/modalbench.db        SQLite database (created on ingest)
+    src/                    parser, database, ingest, analytics,
+                            subset_selection, visualizations
