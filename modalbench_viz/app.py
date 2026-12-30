@@ -14,6 +14,7 @@ Supervisor: Ullrich Hustadt
 from __future__ import annotations
 
 import io
+import os
 import sys
 import tempfile
 from pathlib import Path
@@ -267,6 +268,10 @@ st.markdown(CUSTOM_CSS, unsafe_allow_html=True)
 DEFAULT_DATA_DIR = ROOT.parent / "Syed_Data"
 DB_PATH = ROOT / "db" / "modalbench.db"
 
+# Data tools (upload, import, reload, clear) change the database, so they are hidden
+# in the public app. To show them locally, start the app with MODALBENCH_ADMIN=1.
+SHOW_ADMIN_TOOLS = os.environ.get("MODALBENCH_ADMIN") == "1"
+
 
 @st.cache_resource
 def _session_factory():
@@ -328,68 +333,69 @@ st.markdown(
 # ---------------------------------------------------------------------------
 
 with st.sidebar:
-    st.markdown("## Data")
-    uploaded = st.file_uploader(
-        "Upload CSV Files",
-        type=["csv"],
-        accept_multiple_files=True,
-        help="Semicolon-delimited benchmark result files",
-    )
-    col_a, col_b = st.columns(2)
-    with col_a:
-        do_upload = st.button("Import upload", use_container_width=True)
-    with col_b:
-        do_reload = st.button("Reload dataset", use_container_width=True)
+    if SHOW_ADMIN_TOOLS:
+        st.markdown("## Data")
+        uploaded = st.file_uploader(
+            "Upload CSV Files",
+            type=["csv"],
+            accept_multiple_files=True,
+            help="Semicolon-delimited benchmark result files",
+        )
+        col_a, col_b = st.columns(2)
+        with col_a:
+            do_upload = st.button("Import upload", width="stretch")
+        with col_b:
+            do_reload = st.button("Reload dataset", width="stretch")
 
-    if st.button("Import Syed_Data folder", use_container_width=True):
-        if DEFAULT_DATA_DIR.is_dir():
+        if st.button("Import Syed_Data folder", width="stretch"):
+            if DEFAULT_DATA_DIR.is_dir():
+                Session = _session_factory()
+                with Session() as session:
+                    with st.spinner("Importing…"):
+                        summary = ingest_directory(session, DEFAULT_DATA_DIR)
+                st.cache_data.clear()
+                st.success(
+                    f"{summary['files_processed']} new files, "
+                    f"{summary['measurements_added']:,} rows "
+                    f"({summary['files_skipped']} skipped)."
+                )
+                st.rerun()
+            else:
+                st.error(f"Folder not found: {DEFAULT_DATA_DIR}")
+
+        if do_upload and uploaded:
             Session = _session_factory()
-            with Session() as session:
-                with st.spinner("Importing…"):
-                    summary = ingest_directory(session, DEFAULT_DATA_DIR)
+            tmp_paths = []
+            with tempfile.TemporaryDirectory() as tmp:
+                for f in uploaded:
+                    p = Path(tmp) / f.name
+                    p.write_bytes(f.getvalue())
+                    tmp_paths.append(p)
+                with Session() as session:
+                    summary = ingest_paths(session, tmp_paths)
             st.cache_data.clear()
             st.success(
-                f"{summary['files_processed']} new files, "
-                f"{summary['measurements_added']:,} rows "
-                f"({summary['files_skipped']} skipped)."
+                f"Imported {summary['files_processed']} files "
+                f"({summary['measurements_added']:,} measurements)."
             )
             st.rerun()
-        else:
-            st.error(f"Folder not found: {DEFAULT_DATA_DIR}")
 
-    if do_upload and uploaded:
-        Session = _session_factory()
-        tmp_paths = []
-        with tempfile.TemporaryDirectory() as tmp:
-            for f in uploaded:
-                p = Path(tmp) / f.name
-                p.write_bytes(f.getvalue())
-                tmp_paths.append(p)
+        if do_reload:
+            st.cache_data.clear()
+            st.rerun()
+
+        if st.button("Clear database", width="stretch"):
+            Session = _session_factory()
             with Session() as session:
-                summary = ingest_paths(session, tmp_paths)
-        st.cache_data.clear()
-        st.success(
-            f"Imported {summary['files_processed']} files "
-            f"({summary['measurements_added']:,} measurements)."
-        )
-        st.rerun()
+                clear_all_data(session)
+            st.cache_data.clear()
+            st.warning("Database cleared.")
+            st.rerun()
 
-    if do_reload:
-        st.cache_data.clear()
-        st.rerun()
-
-    if st.button("Clear database", use_container_width=True):
-        Session = _session_factory()
-        with Session() as session:
-            clear_all_data(session)
-        st.cache_data.clear()
-        st.warning("Database cleared.")
-        st.rerun()
-
-    st.divider()
+        st.divider()
     st.markdown("## Filters")
-
-# Load data (may auto-import)
+    
+    # Load data (may auto-import)
 df_all = ensure_data_loaded()
 options = distinct_values(df_all)
 
@@ -414,7 +420,7 @@ with st.sidebar:
         options=options["sat_statuses"],
         default=options["sat_statuses"],
     )
-    if st.button("Reset All Filters", use_container_width=True):
+    if st.button("Reset All Filters", width="stretch"):
         st.rerun()
 
 # Apply filters
@@ -447,7 +453,7 @@ with top_r:
             data=csv_buf,
             file_name="modalbench_filtered.csv",
             mime="text/csv",
-            use_container_width=True,
+            width="stretch",
         )
 
 # ---------------------------------------------------------------------------
@@ -507,8 +513,8 @@ st.write("")  # spacing
 
 if df.empty:
     st.info(
-        "No measurements loaded. Use **Import Syed_Data folder** in the sidebar "
-        "or upload semicolon-delimited CSV files."
+        "No measurements match the current filters. "
+        "Use **Reset All Filters** in the sidebar to see all results."
     )
     st.stop()
 
@@ -521,14 +527,14 @@ with c1:
     with st.container(border=True):
         st.plotly_chart(
             chart_median_time_by_prover(df),
-            use_container_width=True,
+            width="stretch",
             config={"displayModeBar": False},
         )
 with c2:
     with st.container(border=True):
         st.plotly_chart(
             chart_timeout_rate_bars(df),
-            use_container_width=True,
+            width="stretch",
             config={"displayModeBar": False},
         )
         st.caption(
@@ -546,7 +552,7 @@ with t1:
         st.caption(f"Showing up to 50 of {len(df):,} filtered rows")
         st.dataframe(
             sample_results_table(df, n=50),
-            use_container_width=True,
+            width="stretch",
             hide_index=True,
             height=320,
         )
@@ -568,7 +574,7 @@ with t2:
             step=5,
             help="Conceptual formulae (≈100 sat + ≈100 unsat on the full suite), not per-logic copies.",
         )
-        run_btn = st.button("Run Selection", type="primary", use_container_width=True)
+        run_btn = st.button("Run Selection", type="primary", width="stretch")
 
         if "subset_result" not in st.session_state:
             st.session_state["subset_result"] = None
@@ -612,14 +618,14 @@ with t2:
                     data=export_df.to_csv(index=False).encode("utf-8"),
                     file_name="benchmark_subset_measurements.csv",
                     mime="text/csv",
-                    use_container_width=True,
+                    width="stretch",
                 )
                 st.download_button(
                     "Download formula keys",
                     data=keys_csv.encode("utf-8"),
                     file_name="benchmark_subset_keys.txt",
                     mime="text/plain",
-                    use_container_width=True,
+                    width="stretch",
                 )
 
 # ---------------------------------------------------------------------------
@@ -652,7 +658,7 @@ with tab1:
     )
     st.plotly_chart(
         chart_runtime_heatmap(df, logic=heat_logic),
-        use_container_width=True,
+        width="stretch",
         config={"displayModeBar": False},
     )
     st.caption(
@@ -663,7 +669,7 @@ with tab1:
 with tab2:
     st.plotly_chart(
         chart_box_times(df),
-        use_container_width=True,
+        width="stretch",
         config={"displayModeBar": False},
     )
     st.caption(
@@ -673,7 +679,7 @@ with tab2:
 with tab3:
     st.plotly_chart(
         chart_cactus(df),
-        use_container_width=True,
+        width="stretch",
         config={"displayModeBar": False},
     )
     st.caption(
@@ -687,7 +693,7 @@ with tab4:
     with f1:
         st.plotly_chart(
             chart_median_by_logic(df),
-            use_container_width=True,
+            width="stretch",
             config={"displayModeBar": False},
         )
         st.caption(
@@ -697,7 +703,7 @@ with tab4:
     with f2:
         st.plotly_chart(
             chart_family_timeouts(df),
-            use_container_width=True,
+            width="stretch",
             config={"displayModeBar": False},
         )
 
@@ -728,18 +734,18 @@ with tab5:
                     else None,
                 }
             )
-        st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+        st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
         cc1, cc2 = st.columns(2)
         with cc1:
             st.plotly_chart(
                 chart_median_time_by_prover(cmp),
-                use_container_width=True,
+                width="stretch",
                 config={"displayModeBar": False},
             )
         with cc2:
             st.plotly_chart(
                 chart_cactus(cmp),
-                use_container_width=True,
+                width="stretch",
                 config={"displayModeBar": False},
             )
     else:

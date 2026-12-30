@@ -1,0 +1,46 @@
+# Visits the live app every 6 hours so Streamlit Community Cloud does not put it
+# to sleep (it sleeps after 12 hours without visitors). If the app is already
+# asleep, it clicks the wake-up button.
+name: Keep Streamlit app awake
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+jobs:
+  visit-app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install a headless browser
+        run: |
+          pip install playwright
+          python -m playwright install --with-deps chromium
+
+      - name: Visit the app and wake it if asleep
+        run: |
+          python - <<'EOF'
+          from playwright.sync_api import sync_playwright
+
+          URL = "https://modalbench-viz.streamlit.app"
+
+          with sync_playwright() as p:
+              browser = p.chromium.launch()
+              page = browser.new_page()
+              page.goto(URL, wait_until="domcontentloaded", timeout=120000)
+              page.wait_for_timeout(5000)
+              wake = page.get_by_role("button", name="Yes, get this app back up!")
+              if wake.count() > 0:
+                  wake.first.click()
+                  print("App was asleep: clicked the wake-up button")
+                  page.wait_for_timeout(60000)
+              else:
+                  print("App is awake")
+                  page.wait_for_timeout(15000)
+              browser.close()
+          EOF
